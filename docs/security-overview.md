@@ -76,7 +76,7 @@ Users have two self-service functions that work without any privileged role:
 ### `selfBatchWithdraw(vaults[], shares[], feeAmounts[], burns[])`
 
 - User closes their positions across one or more vaults
-- Fee shares are withheld by the contract (performance fee), the rest is redeemed to USDC
+- Fee shares (`feeAmounts[i]`) are withheld by the contract, the rest is redeemed to USDC
 - USDC goes directly to the user, OR if `burns[]` is provided, gets bridged back via CCTP
 - `shares[i]` is the **explicit gross share amount** to redeem from each vault. Passing 0 reverts (the "0 = full balance" sentinel was removed per OZ audit finding L-06 — leaving it in would have been a max-approval footgun).
 - **Requires:** user has pre-approved the contract to spend their vault shares
@@ -101,13 +101,15 @@ The single most important security mechanism is the **vault whitelist**. Every f
 
 Fees are not taken in USDC — they're taken as **vault shares**.
 
-1. Our off-chain system computes 15% of yield earned
+1. Our off-chain system computes the fee (gas-cost-plus: the move's gas cost in USDC times a per-chain multiplier)
 2. It converts that to a number of vault shares
 3. The `feeVaults[]` and `feeAmounts[]` arrays are passed to `rebalance`, `selfBatchWithdraw`, or `withdrawAndBridge`
 4. The contract transfers those shares from the user to itself
 5. The owner periodically calls `sweep()` to collect accumulated fee shares
 
-**Important nuance:** The fee amounts are computed off-chain and passed as parameters. The contract does not verify that the fee amount is actually 15% of yield — it trusts the caller. For `rebalance`/`withdrawAndBridge`, only the executor can call. For `selfBatchWithdraw`, the user passes fee amounts themselves (our frontend computes them).
+The fee is never a share of yield. A full close through `selfBatchWithdraw` passes zero fee amounts. A partial withdrawal that bridges USDC back from another chain withholds a relay fee on that chain. [Fees and gas](https://earn.quicknode.com/docs/how-it-works/fees-and-gas) has the current multiplier for each chain.
+
+**Important nuance:** The fee amounts are computed off-chain and passed as parameters. The contract does not verify the fee amount — it trusts the caller. For `rebalance`/`withdrawAndBridge`, only the executor can call. For `selfBatchWithdraw`, the user passes fee amounts themselves (the Earn API computes them).
 
 ---
 

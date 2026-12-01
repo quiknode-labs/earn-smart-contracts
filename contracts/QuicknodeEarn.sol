@@ -79,14 +79,16 @@ struct BridgeBurn {
 ///        - **Relayer**: calls `relayAndDeposit` to relay CCTP messages and deposit.
 ///      - Users can create strategies via `selfBatchDeposit` and close them via
 ///        `selfBatchWithdraw` without owner involvement.
-///      - Fee model: a performance fee is collected as vault shares (not USDC). The executor
-///        computes 15% of yield earned across ALL strategy vaults, converts each to vault
-///        shares, and passes them as `feeVaults[]`/`feeAmounts[]` on rebalance/withdraw
-///        calls. The contract transfers those shares from the user to itself. The owner
-///        sweeps accumulated fee tokens via `sweep()`.
+///      - Fee model: a rebalance fee is collected as vault shares (not USDC). The executor
+///        computes the fee off-chain (gas-cost-plus: the move's gas cost in USDC times a
+///        per-chain multiplier), converts it to vault shares, and passes them as
+///        `feeVaults[]`/`feeAmounts[]` on rebalance/withdraw calls. The contract transfers
+///        those shares from the user to itself. The owner sweeps accumulated fee tokens
+///        via `sweep()`.
 ///        Fee arrays may be empty (no-fee rebalance) or contain vaults unrelated to the
-///        current `fromVault`/`toVault` pair — the executor collects from ALL vaults with
-///        accrued yield in a single operation.
+///        current `fromVault`/`toVault` pair.
+///        A partial `selfBatchWithdraw` that bridges USDC back also passes a relay fee,
+///        computed off-chain by the Earn API.
 ///      - Vault whitelist: only addresses in `approvedVaults` may receive deposits. This
 ///        prevents the owner from draining users into arbitrary contracts.
 ///      - Two-step ownership (`Ownable2Step`) prevents accidental ownership transfer to
@@ -202,11 +204,11 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
         uint256 usdcReceived
     );
 
-    /// @notice Emitted whenever vault shares are collected as a performance fee.
+    /// @notice Emitted whenever vault shares are collected as a fee.
+    /// @dev The name comes from an earlier fee model. The fee is not a share of yield.
     /// @param user    The user who paid the fee.
     /// @param vaults  The vault addresses from which fee shares were taken.
-    ///                May include vaults unrelated to the current rebalance operation —
-    ///                fees are collected from ALL strategy vaults with accrued yield.
+    ///                May include vaults unrelated to the current rebalance operation.
     /// @param amounts The share amounts taken from each vault in `vaults`.
     event PerformanceFeeCollected(
         address indexed user,
@@ -438,7 +440,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
     }
 
     // -------------------------------------------------------------------------
-    // Internal: Performance fee extraction
+    // Internal: Fee extraction
     // -------------------------------------------------------------------------
 
     /// @dev Transfer fee shares from the user to this contract for each fee vault.
@@ -505,7 +507,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
 
     /// @notice Atomically move a user's position from one vault to another.
     /// @dev Flow:
-    ///      1. Collect performance fee shares from user (may span multiple vaults).
+    ///      1. Collect fee shares from user (may span multiple vaults).
     ///      2. Pull `shares` from `fromVault` and redeem to USDC.
     ///      3. Deposit full USDC amount into `toVault` on behalf of `user`.
     ///      Pass empty arrays for `feeVaults`/`feeAmounts` to perform a no-fee rebalance.
@@ -515,7 +517,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
     /// @param fromVault  The vault to withdraw from. Must be whitelisted.
     /// @param toVault    The vault to deposit into. Must be whitelisted.
     /// @param shares     ERC4626 shares to move.
-    /// @param feeVaults  Vault addresses from which to collect performance fee shares.
+    /// @param feeVaults  Vault addresses from which to collect fee shares.
     ///                   May be empty (no fee) or contain vaults outside the rebalance pair.
     /// @param feeAmounts Corresponding share amounts to collect from each vault in `feeVaults`.
     function rebalance(
@@ -532,7 +534,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
         if (!approvedVaults[toVault])   revert VaultNotApproved(toVault);
         if (IERC20(toVault).allowance(user, address(this)) == 0) revert InvalidInput();
 
-        // --- Performance fee extraction (vault shares, before withdrawal) ---
+        // --- Fee extraction (vault shares, before withdrawal) ---
         _collectFees(user, feeVaults, feeAmounts);
 
         // --- Withdrawal leg ---
@@ -565,11 +567,11 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
     ///      Setting `destinationCaller` to `address(this)` (as bytes32) on the destination
     ///      chain means only _this_ contract can relay, which prevents MEV bots from
     ///      front-running the relay and stealing the minted USDC.
-    ///      Performance fees are collected as vault shares before the withdrawal.
+    ///      Fees are collected as vault shares before the withdrawal.
     /// @param user                  The user whose vault position is bridged.
     /// @param vault                 The vault to withdraw from. Must be whitelisted.
     /// @param shares                ERC4626 shares to redeem.
-    /// @param feeVaults             Vault addresses from which to collect performance fee shares.
+    /// @param feeVaults             Vault addresses from which to collect fee shares.
     /// @param feeAmounts            Corresponding share amounts to collect from each vault in `feeVaults`.
     /// @param destDomain            CCTP destination domain ID (e.g. 6 = Base, 0 = Ethereum).
     /// @param mintRecipient         bytes32-padded address to receive minted USDC on dest chain.
@@ -605,7 +607,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
         bool isExit      = (mintRecipient == userB && destinationCaller == bytes32(0));
         if (!isRebalance && !isExit) revert InvalidInput();
 
-        // --- Performance fee extraction (vault shares, before withdrawal) ---
+        // --- Fee extraction (vault shares, before withdrawal) ---
         _collectFees(user, feeVaults, feeAmounts);
 
         // --- Withdrawal ---
@@ -778,7 +780,7 @@ contract QuicknodeEarn is Ownable2Step, ReentrancyGuardTransient {
     /// @notice Close all vault positions and withdraw USDC to caller.
     /// @dev User-callable (no owner required). Uses msg.sender throughout.
     ///      `shares[i]` is the GROSS share amount (fee + net). The contract
-    ///      withholds `feeAmounts[i]` shares as a performance fee and redeems
+    ///      withholds `feeAmounts[i]` shares as a fee and redeems
     ///      the remainder to msg.sender as USDC.
     ///      `feeAmounts[i]` must be < `shares[i]`. Pass 0 for vaults with no fee.
     ///      Vaults where the effective amount resolves to zero are silently skipped.

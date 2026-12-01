@@ -11,7 +11,7 @@ The production implementation is [`contracts/QuicknodeEarnProxy.sol`](contracts/
 - **Non-custodial** — users grant ERC20 approvals; vault shares are minted directly to the user's wallet. The contract holds no user principal at rest.
 - **Three roles** — owner (multisig: vault whitelist, fee sweeps, role assignment, UUPS upgrade), executor (`rebalance`, `withdrawAndBridge`), relayer (`relayAndDeposit`).
 - **Trustless exit** — `selfBatchWithdraw` works with no privileged-role involvement; `emergencyClaimBridge` covers stuck cross-chain deposits if the relayer is offline.
-- **Vault-share performance fee** — fee amounts are computed off-chain (15% of yield), passed in as `feeVaults[]`/`feeAmounts[]`, transferred to the contract, and swept by the owner.
+- **Gas-based fee in vault shares** — the fee is the gas cost of a move times a per-chain factor, never a share of yield ([Fees and gas](https://earn.quicknode.com/docs/how-it-works/fees-and-gas)). Fee amounts are computed off-chain, passed in as `feeVaults[]`/`feeAmounts[]`, transferred to the contract, and swept by the owner.
 - **CCTP V2 cross-chain** — `withdrawAndBridge` (executor) and `relayAndDeposit` (relayer) move USDC between chains via Circle's CCTP V2.
 
 A non-technical breakdown of the security model lives in [`docs/security-overview.md`](docs/security-overview.md).
