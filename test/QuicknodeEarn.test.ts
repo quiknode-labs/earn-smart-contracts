@@ -405,7 +405,7 @@ describe("QuicknodeEarn", function () {
       const { rebalancer, vaultA, vaultB, user, userShares } =
         await loadFixture(depositedFixture);
 
-      // Fee: take 10 shares from vaultA as performance fee
+      // Fee: take 10 shares from vaultA as the fee
       const feeShares = userShares / 100n; // 1% of shares
 
       await rebalancer.write.rebalance([
