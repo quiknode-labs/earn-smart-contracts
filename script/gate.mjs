@@ -64,6 +64,7 @@ const outDir = opts['--out'] ?? 'out';
 const artPath = opts['--artifact'] ?? join(outDir, 'QuicknodeEarnProxy.sol', 'QuicknodeEarnProxy.json');
 let art;
 try { art = JSON.parse(readFileSync(artPath, 'utf8')); } catch { bad(`cannot read the build artifact ${artPath}; run forge build --ast --force first`); }
+if (typeof art?.deployedBytecode?.object !== 'string') bad(`the build artifact ${artPath} has no deployedBytecode; run forge build --ast --force first`);
 const ref = Buffer.from(art.deployedBytecode.object.replace(/^0x/, ''), 'hex');
 const refs = art.deployedBytecode.immutableReferences ?? {};
 const wanted = new Set(Object.keys(refs));

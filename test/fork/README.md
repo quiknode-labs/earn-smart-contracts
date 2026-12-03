@@ -54,7 +54,7 @@ A cap or a liquidity revert depends on the block; run the vault tests again just
 
 The vault tests fail on purpose for a vault that refuses the flow. At the pinned block, 4 tests
 fail at the deposit step: vault #6 (`CannotSendAssets()`, a Morpho V2 gate) and vault #22
-(`AllCapsReached()`, no supply cap room). Those vaults leave the deploy list.
+(`AllCapsReached()`: its supply queue is empty, so it takes no deposits). Those vaults leave the deploy list.
 
 The rebalance legs use reference vault #2 (and #3 when the vault under test is #2). If the
 reference vault itself fails at a later block, every vault fails at a rebalance step; change the
