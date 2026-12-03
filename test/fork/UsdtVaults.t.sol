@@ -12,6 +12,10 @@ import {QuicknodeEarnProxy, UsdtForkBase, IUSDT, IVault} from "./UsdtForkBase.so
 ///         with a 1% fee in V shares; 4. rebalance all of R back to V; 5. exit all of V with a
 ///         1% exit fee; 6. the owner sweeps the V fee shares and redeems them.
 ///         After each step the proxy holds no USDT and no USDT allowance to V or R.
+///         Each test runs with `isolate`: every top-level call is its own transaction, as on chain.
+///         Morpho V2 keeps per-transaction state in transient storage, so without it the time skips
+///         between the steps would not reach V2 vaults.
+/// forge-config: default.isolate = true
 contract UsdtVaultsForkTest is UsdtForkBase {
     uint256 internal constant CANARY = 500e6;
     uint256 internal constant LAUNCH_MIN = 5_000e6;

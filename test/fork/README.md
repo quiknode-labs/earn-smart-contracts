@@ -52,6 +52,17 @@ forge test --match-path 'test/fork/*'
 The tests pin block `26546000` (2026-12-03). To run them at another block, set `USDT_FORK_BLOCK`.
 A cap or a liquidity revert depends on the block; run the vault tests again just before a deploy.
 
+The vault tests fail on purpose for a vault that refuses the flow. At the pinned block, 4 tests
+fail at the deposit step: vault #6 (`CannotSendAssets()`, a Morpho V2 gate) and vault #22
+(`AllCapsReached()`, no supply cap room). Those vaults leave the deploy list.
+
+The rebalance legs use reference vault #2 (and #3 when the vault under test is #2). If the
+reference vault itself fails at a later block, every vault fails at a rebalance step; change the
+reference vault before you read the results.
+
+The vault tests run with `isolate` (inline config in `UsdtVaults.t.sol`), so each top-level call
+is its own transaction, as on chain.
+
 To get the vault results as JSON:
 
 ```bash
@@ -62,9 +73,13 @@ Test `test_vNN_500` and `test_vNN_5000` belong to vault `#NN` of the list in `Us
 
 ## Deploy gate (`script/gate.mjs`)
 
-The gate compares the runtime code of a deployed implementation with the forge build of this
-branch, after it masks the 4 immutables. It also checks each immutable against its getter, that
-`__self` is the implementation address, and optionally the token and zero CCTP addresses.
+The gate checks a deployed implementation, with the 4 immutables masked:
+
+- the forge build of this branch equals the audited implementation on chain (default: the live
+  Ethereum USDC implementation `0x8Fa214346b389d4FE22cd4444a89924958D11807`, the audited build);
+- the deployed implementation equals the forge build;
+- each immutable equals its getter, and `__self` is the implementation address;
+- the chain id (default 1), and optionally the token and zero CCTP addresses.
 
 ```bash
 forge build --ast --force
@@ -72,4 +87,5 @@ node script/gate.mjs <implementation> --expect-token 0xdAC17F958D2ee523a22062069
 ```
 
 It reads the RPC URL from the env variable that `--rpc-env` names (default `ETHEREUM_RPC_URL`),
-never from the command line. Exit code 0 means `GATE PASS`.
+never from the command line, and it does not print RPC error details. On a local test chain,
+pass `--chain-id <id>` and `--audited none`. Exit code 0 means `GATE PASS`.

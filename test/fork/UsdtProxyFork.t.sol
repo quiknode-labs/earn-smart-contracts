@@ -163,14 +163,16 @@ contract UsdtProxyForkTest is UsdtForkBase {
         assertEq(ret, invalidInit);
     }
 
-    /// @dev The same deployer cannot deploy twice with the same salt.
+    /// @dev The same deployer cannot deploy twice with the same salt: CreateX reverts with
+    ///      `FailedContractCreation(CreateX)`.
     function test_redeploy_same_salt_fails() public {
-        (bool ok,) = callAs(
+        (bool ok, bytes memory ret) = callAs(
             deployer,
             CREATEX,
             abi.encodeCall(ICreateX.deployCreate3, (salt(), proxyInitCode(address(impl), deployer, vaults())))
         );
         assertFalse(ok);
+        assertEq(ret, abi.encodeWithSignature("FailedContractCreation(address)", CREATEX));
         assertEq(proxy.owner(), owner);
     }
 
