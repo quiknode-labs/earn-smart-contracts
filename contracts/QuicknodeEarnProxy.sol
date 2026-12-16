@@ -571,6 +571,8 @@ contract QuicknodeEarnProxy is Ownable2StepUpgradeable, ReentrancyGuardTransient
         if (shares == 0) revert ZeroAmount();
         if (fromVault == toVault) revert InvalidInput();
         if (feeVaults.length != feeAmounts.length) revert ArrayLengthMismatch();
+        if (user == address(this)) revert InvalidInput();
+        if (!_getEarnStorage().approvedVaults[fromVault]) revert VaultNotApproved(fromVault);
         if (!_getEarnStorage().approvedVaults[toVault]) revert VaultNotApproved(toVault);
         if (IERC20(toVault).allowance(user, address(this)) == 0) revert InvalidInput();
 
@@ -646,6 +648,8 @@ contract QuicknodeEarnProxy is Ownable2StepUpgradeable, ReentrancyGuardTransient
         bool isRebalance = (mintRecipient == selfB && destinationCaller == selfB);
         bool isExit      = (mintRecipient == userB && destinationCaller == bytes32(0));
         if (!isRebalance && !isExit) revert InvalidInput();
+        if (user == address(this)) revert InvalidInput();
+        if (!_getEarnStorage().approvedVaults[vault]) revert VaultNotApproved(vault);
 
         // --- Fee extraction (vault shares, before withdrawal) ---
         _collectFees(user, feeVaults, feeAmounts);

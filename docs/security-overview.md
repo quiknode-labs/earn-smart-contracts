@@ -39,7 +39,8 @@ There are three distinct roles, each with hard boundaries on what they can do:
 
 **Cannot do:**
 - Move funds to an arbitrary address — `rebalance` always deposits into `toVault` **on behalf of the user** (shares go to the user's wallet). `withdrawAndBridge` accepts only two pairings on-chain: `(mintRecipient = address(this), destinationCaller = address(this))` for the MEV-protected cross-chain rebalance flow, or `(mintRecipient = user, destinationCaller = 0)` for a permissionless cross-chain exit straight to the user's wallet. Anything else reverts.
-- Deposit into non-whitelisted vaults — the destination vault (`toVault`) must be on the approved list. Source-side vaults are not checked, so positions can always be exited even if the vault is later delisted.
+- Move funds into or out of non-whitelisted vaults — `rebalance` requires both `fromVault` and `toVault` to be on the approved list, and `withdrawAndBridge` requires `vault` to be on it. After a vault is delisted, the executor can no longer move positions out of it. Users can still exit with `selfBatchWithdraw`, which does not check the list.
+- Act on the contract's own balance — both functions revert when `user` is the contract itself.
 - Rebalance from a vault to itself — explicitly blocked (`fromVault != toVault`)
 - Operate without the user's prior ERC20 approval — the withdraw leg uses `safeTransferFrom` (requires the user to have approved the source vault's share token), and the deposit leg requires the user to have approved the destination vault's share token. Both legs are gated by user consent.
 

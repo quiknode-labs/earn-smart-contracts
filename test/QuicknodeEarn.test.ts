@@ -422,26 +422,26 @@ describe("QuicknodeEarn", function () {
       expect(rebalancerSharesA).to.equal(feeShares);
     });
 
-    it("should succeed when fromVault is delisted (source-side not checked)", async function () {
+    it("should revert when fromVault is delisted", async function () {
       const { rebalancer, vaultA, vaultB, user, userShares } =
         await loadFixture(depositedFixture);
 
       await rebalancer.write.removeVault([vaultA.address]);
 
-      // Rebalance should succeed — only toVault must be whitelisted
-      await rebalancer.write.rebalance([
-        user.account.address,
-        vaultA.address,
-        vaultB.address,
-        userShares,
-        [],
-        [],
-      ]);
+      await expect(
+        rebalancer.write.rebalance([
+          user.account.address,
+          vaultA.address,
+          vaultB.address,
+          userShares,
+          [],
+          [],
+        ])
+      ).to.be.rejectedWith("VaultNotApproved");
 
+      // The user keeps the vaultA shares
       const remainingA = await vaultA.read.balanceOf([user.account.address]);
-      expect(remainingA).to.equal(0n);
-      const sharesB = await vaultB.read.balanceOf([user.account.address]);
-      expect(sharesB > 0n).to.be.true;
+      expect(remainingA).to.equal(userShares);
     });
 
     it("should revert if toVault not approved", async function () {
